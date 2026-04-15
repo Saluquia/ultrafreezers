@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VTCLOG — Monitor de Ultrafreezers</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e17;
+    --panel: #0f1520;
+    --border: #1a2540;
+    --accent: #00c6ff;
+    --ok: #00e676;
+    --warn: #ffab00;
+    --danger: #ff3d5a;
+    --inactive: #455a7a;
+    --text: #cdd8f0;
+    --muted: #4a6080;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Barlow', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+  }
+
+  /* HEADER */
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo { font-weight: 900; font-size: 1.3rem; letter-spacing: 2px; color: var(--accent); }
+  .logo span { color: var(--text); font-weight: 300; }
+  .header-info { font-family: var(--mono); font-size: .78rem; color: var(--muted); text-align: right; line-height: 1.6; }
+  #clock { color: var(--accent); }
+
+  /* STATS BAR */
+  .stats-bar {
+    display: flex;
+    gap: 12px;
+    padding: 14px 28px;
+    background: #0c1219;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 110px;
+  }
+  .stat-card .label { font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .stat-card .value { font-family: var(--mono); font-size: 1.4rem; font-weight: bold; }
+  .stat-card.ok .value { color: var(--ok); }
+  .stat-card.alert .value { color: var(--danger); }
+  .stat-card.warn .value { color: var(--warn); }
+  .stat-card.total .value { color: var(--accent); }
+
+  /* TOOLBAR */
+  .toolbar {
+    padding: 14px 28px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .toolbar input, .toolbar select {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 5px;
+    font-family: var(--sans);
+    font-size: .85rem;
+  }
+  .toolbar input:focus, .toolbar select:focus { outline: none; border-color: var(--accent); }
+  .btn {
+    padding: 8px 18px;
+    border-radius: 5px;
+    border: none;
+    cursor: pointer;
+    font-family: var(--sans);
+    font-size: .85rem;
+    font-weight: 600;
+    letter-spacing: .5px;
+    transition: all .15s;
+  }
+  .btn-primary { background: var(--accent); color: #000; }
+  .btn-primary:hover { background: #33d4ff; }
+  .btn-secondary { background: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: #253050; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-export { background: #1a3a1a; color: var(--ok); border: 1px solid var(--ok); }
+  .btn-export:hover { background: #204520; }
+
+  /* GRID */
+  .grid-wrapper { padding: 0 28px 28px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 10px;
+  }
+
+  /* FREEZER CARD */
+  .freezer-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    cursor: pointer;
+    transition: all .2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .freezer-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .freezer-card.status-ok { border-left: 3px solid var(--ok); }
+  .freezer-card.status-alert { border-left: 3px solid var(--danger); animation: pulse-red .8s ease-in-out infinite alternate; }
+  .freezer-card.status-warn { border-left: 3px solid var(--warn); }
+  .freezer-card.status-nodata { border-left: 3px solid var(--inactive); }
+
+  @keyframes pulse-red {
+    from { box-shadow: 0 0 0 0 rgba(255,61,90,0); }
+    to { box-shadow: 0 0 8px 2px rgba(255,61,90,0.35); }
+  }
+
+  .card-num { font-size: 1.5rem; font-weight: 900; color: var(--accent); line-height: 1; }
+  .card-serial { font-family: var(--mono); font-size: .65rem; color: var(--muted); margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-temp {
+    font-family: var(--mono);
+    font-size: 1.25rem;
+    font-weight: bold;
+    margin: 4px 0;
+  }
+  .card-temp.ok { color: var(--ok); }
+  .card-temp.alert { color: var(--danger); }
+  .card-temp.warn { color: var(--warn); }
+  .card-temp.nodata { color: var(--inactive); font-size: .85rem; }
+  .card-time { font-size: .65rem; color: var(--muted); font-family: var(--mono); }
+  .card-badge {
+    position: absolute;
+    top: 8px; right: 8px;
+    font-size: .6rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 3px;
+    letter-spacing: .5px;
+  }
+  .badge-ok { background: rgba(0,230,118,.15); color: var(--ok); }
+  .badge-alert { background: rgba(255,61,90,.2); color: var(--danger); }
+  .badge-warn { background: rgba(255,171,0,.15); color: var(--warn); }
+  .badge-nodata { background: rgba(69,90,122,.2); color: var(--inactive); }
+
+  /* MODAL */
+  .modal-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.75);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 28px;
+    width: 440px;
+    max-width: 95vw;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .modal h2 { font-size: 1.1rem; margin-bottom: 4px; color: var(--accent); }
+  .modal .modal-sub { font-family: var(--mono); font-size: .75rem; color: var(--muted); margin-bottom: 20px; }
+  .form-group { margin-bottom: 14px; }
+  .form-group label { display: block; font-size: .78rem; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .5px; }
+  .form-group input, .form-group textarea, .form-group select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 12px;
+    border-radius: 5px;
+    font-family: var(--sans);
+    font-size: .9rem;
+  }
+  .form-group input:focus, .form-group textarea:focus { outline: none; border-color: var(--accent); }
+  .temp-input-row { display: flex; gap: 10px; align-items: flex-end; }
+  .temp-input-row .form-group { flex: 1; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+
+  /* HISTORICO */
+  .history-section { margin-top: 24px; }
+  .history-section h3 { font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .history-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+  .history-table th { background: var(--bg); color: var(--muted); padding: 6px 10px; text-align: left; font-weight: 600; border-bottom: 1px solid var(--border); }
+  .history-table td { padding: 7px 10px; border-bottom: 1px solid var(--border); font-family: var(--mono); }
+  .history-table tr:last-child td { border-bottom: none; }
+  .history-table td.t-ok { color: var(--ok); }
+  .history-table td.t-alert { color: var(--danger); font-weight: bold; }
+  .history-table td.t-warn { color: var(--warn); }
+
+  /* ALERTA BANNER */
+  .alert-banner {
+    display: none;
+    background: rgba(255,61,90,.12);
+    border: 1px solid var(--danger);
+    border-radius: 6px;
+    margin: 0 28px 14px;
+    padding: 12px 18px;
+    font-size: .85rem;
+    color: var(--danger);
+  }
+  .alert-banner.visible { display: block; }
+  .alert-banner strong { display: block; margin-bottom: 4px; font-size: .9rem; }
+
+  /* TABS */
+  .tabs { display: flex; gap: 6px; margin: 0 28px 14px; }
+  .tab { padding: 7px 16px; border-radius: 5px; cursor: pointer; font-size: .82rem; font-weight: 600; border: 1px solid var(--border); background: transparent; color: var(--muted); transition: all .15s; }
+  .tab.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+  /* REGISTRO EM LOTE */
+  .bulk-section { padding: 0 28px 28px; display: none; }
+  .bulk-section.active { display: block; }
+  .bulk-table-wrap { overflow-x: auto; }
+  .bulk-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  .bulk-table th { background: var(--bg); color: var(--muted); padding: 8px 10px; text-align: left; font-weight: 600; border-bottom: 1px solid var(--border); position: sticky; top: 0; }
+  .bulk-table td { padding: 5px 8px; border-bottom: 1px solid #111827; }
+  .bulk-table tr:hover td { background: #111827; }
+  .bulk-table td:first-child { font-family: var(--mono); color: var(--accent); font-weight: bold; font-size: .9rem; }
+  .bulk-table td:nth-child(2) { font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+  .bulk-table input[type=number] {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 5px 8px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: .85rem;
+    width: 100px;
+  }
+  .bulk-table input[type=number]:focus { outline: none; border-color: var(--accent); }
+  .bulk-table input.t-ok { border-color: var(--ok); color: var(--ok); }
+  .bulk-table input.t-alert { border-color: var(--danger); color: var(--danger); }
+  .bulk-table input.t-warn { border-color: var(--warn); color: var(--warn); }
+  .bulk-obs { width: 160px; }
+  .bulk-toolbar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+  .bulk-toolbar span { font-size: .8rem; color: var(--muted); }
+
+  /* LOG GERAL */
+  .log-section { padding: 0 28px 28px; display: none; }
+  .log-section.active { display: block; }
+  .log-filter { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .log-filter input, .log-filter select { background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 7px 12px; border-radius: 5px; font-family: var(--sans); font-size: .82rem; }
+  .log-table-wrap { overflow-x: auto; max-height: 520px; overflow-y: auto; }
+  .log-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+  .log-table th { background: var(--bg); color: var(--muted); padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 1; }
+  .log-table td { padding: 7px 10px; border-bottom: 1px solid #0d1320; font-family: var(--mono); }
+  .log-table tr:hover td { background: #0f1824; }
+  .log-table td.t-ok { color: var(--ok); }
+  .log-table td.t-alert { color: var(--danger); font-weight: bold; }
+  .log-table td.t-warn { color: var(--warn); }
+  .log-table .tag-alert { background: rgba(255,61,90,.2); color: var(--danger); padding: 2px 6px; border-radius: 3px; font-size: .7rem; }
+
+  .empty-state { text-align: center; padding: 48px; color: var(--muted); font-size: .9rem; }
+  .empty-state div { font-size: 2rem; margin-bottom: 10px; }
+
+  @media (max-width: 600px) {
+    header { flex-direction: column; gap: 8px; align-items: flex-start; }
+    .stats-bar { padding: 10px 14px; }
+    .toolbar, .grid-wrapper, .tabs, .bulk-section, .log-section { padding-left: 14px; padding-right: 14px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">VTCLOG <span>/ Ultrafreezers</span></div>
+  <div class="header-info">
+    <span id="clock">--:--:--</span><br>
+    <span id="today-date">--/--/----</span>
+  </div>
+</header>
+
+<div class="stats-bar">
+  <div class="stat-card total"><span class="label">Total</span><span class="value" id="stat-total">0</span></div>
+  <div class="stat-card ok"><span class="label">Normal</span><span class="value" id="stat-ok">0</span></div>
+  <div class="stat-card warn"><span class="label">Atenção</span><span class="value" id="stat-warn">0</span></div>
+  <div class="stat-card alert"><span class="label">Alerta</span><span class="value" id="stat-alert">0</span></div>
+  <div class="stat-card" style="border-left:3px solid var(--inactive)"><span class="label">Sem Registro</span><span class="value" style="color:var(--inactive)" id="stat-nodata">0</span></div>
+  <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+    <button class="btn btn-export" onclick="exportCSV()">⬇ Exportar CSV</button>
+  </div>
+</div>
+
+<div id="alert-banner" class="alert-banner">
+  <strong>⚠ ALERTA DE TEMPERATURA</strong>
+  <span id="alert-text"></span>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('grid')">📊 Painel</button>
+  <button class="tab" onclick="switchTab('bulk')">📋 Registro em Lote</button>
+  <button class="tab" onclick="switchTab('log')">📜 Histórico Geral</button>
+</div>
+
+<!-- PAINEL GRID -->
+<div id="tab-grid" class="grid-wrapper">
+  <div class="toolbar">
+    <input type="text" id="search" placeholder="🔍 Buscar por número ou série..." oninput="renderGrid()" style="width:240px;">
+    <select id="filter-status" onchange="renderGrid()">
+      <option value="">Todos os status</option>
+      <option value="ok">Normal</option>
+      <option value="warn">Atenção</option>
+      <option value="alert">Alerta</option>
+      <option value="nodata">Sem registro hoje</option>
+    </select>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- REGISTRO EM LOTE -->
+<div id="tab-bulk" class="bulk-section">
+  <div class="bulk-toolbar">
+    <span>Data do registro:</span>
+    <input type="date" id="bulk-date" style="background:var(--panel);border:1px solid var(--border);color:var(--text);padding:7px 12px;border-radius:5px;font-family:var(--sans);font-size:.85rem;">
+    <button class="btn btn-primary" onclick="saveBulk()">💾 Salvar Todos os Registros</button>
+    <button class="btn btn-secondary" onclick="clearBulkInputs()">🗑 Limpar</button>
+    <span style="margin-left:auto;font-size:.75rem;color:var(--muted)">Faixa normal: -80°C a -60°C &nbsp;|&nbsp; Atenção: -59°C a -55°C &nbsp;|&nbsp; Alerta: acima de -55°C</span>
+  </div>
+  <div class="bulk-table-wrap">
+    <table class="bulk-table" id="bulk-table">
+      <thead>
+        <tr>
+          <th>Nº</th>
+          <th>N° Série</th>
+          <th>Temperatura (°C)</th>
+          <th>Observação</th>
+        </tr>
+      </thead>
+      <tbody id="bulk-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- HISTÓRICO GERAL -->
+<div id="log-section" class="log-section">
+  <div class="log-filter">
+    <input type="date" id="log-date-from" placeholder="De">
+    <input type="date" id="log-date-to" placeholder="Até">
+    <input type="text" id="log-search" placeholder="Buscar número/série..." style="width:200px;">
+    <select id="log-status-filter">
+      <option value="">Todos</option>
+      <option value="ok">Normal</option>
+      <option value="warn">Atenção</option>
+      <option value="alert">Alerta</option>
+    </select>
+    <button class="btn btn-secondary" onclick="renderLog()">Filtrar</button>
+    <button class="btn btn-export" onclick="exportLogCSV()">⬇ Exportar</button>
+  </div>
+  <div class="log-table-wrap">
+    <table class="log-table">
+      <thead>
+        <tr>
+          <th>Data/Hora</th>
+          <th>Nº</th>
+          <th>N° Série</th>
+          <th>Temperatura</th>
+          <th>Status</th>
+          <th>Observação</th>
+        </tr>
+      </thead>
+      <tbody id="log-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- MODAL REGISTRO INDIVIDUAL -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h2>Registrar Temperatura</h2>
+    <div class="modal-sub" id="modal-sub">UF #-- &nbsp;|&nbsp; Série: --</div>
+    <div class="form-group">
+      <label>Data e Hora</label>
+      <input type="datetime-local" id="m-datetime">
+    </div>
+    <div class="form-group">
+      <label>Temperatura (°C)</label>
+      <input type="number" id="m-temp" step="0.1" placeholder="-70.0" oninput="updateTempPreview()">
+      <div id="temp-preview" style="margin-top:6px;font-family:var(--mono);font-size:.9rem;"></div>
+    </div>
+    <div class="form-group">
+      <label>Observação (opcional)</label>
+      <textarea id="m-obs" rows="2" placeholder="Ex: Porta aberta por manutenção..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" onclick="saveReading()">Salvar</button>
+      <button class="btn btn-secondary" onclick="closeModal()">Cancelar</button>
+    </div>
+    <div class="history-section">
+      <h3>Últimos Registros</h3>
+      <table class="history-table">
+        <thead><tr><th>Data/Hora</th><th>Temp</th><th>Obs</th></tr></thead>
+        <tbody id="modal-history"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── DADOS DOS ULTRAFREEZERS ──────────────────────────────────────────
+const FREEZERS = [
+  {num:1,serial:'61837'},{num:2,serial:'60832'},{num:3,serial:'60832'},
+  {num:5,serial:'59966'},{num:14,serial:'2412.02.23'},{num:15,serial:'2409.02.23'},
+  {num:16,serial:'2418.02.23'},{num:18,serial:'2411.02.23'},{num:23,serial:'2425.03.23'},
+  {num:28,serial:'2395.02.23'},{num:29,serial:'2297.02.23'},{num:30,serial:'60838'},
+  {num:31,serial:'62067'},{num:36,serial:'61843'},{num:38,serial:'60058'},
+  {num:41,serial:'2390.07.23'},{num:43,serial:'2347.01.23'},{num:44,serial:'2345.01.23'},
+  {num:45,serial:'2341.01.23'},{num:47,serial:'2343.01.23'},{num:48,serial:'2352.01.23'},
+  {num:49,serial:'2353.01.23'},{num:50,serial:'2354.01.23'},{num:51,serial:'2344.01.23'},
+  {num:54,serial:'2355.01.23'},{num:58,serial:'2414.02.23'},{num:60,serial:'1877.07.21'},
+  {num:61,serial:'2398.02.23'},{num:63,serial:'2060.12.21'},{num:64,serial:'2366.02.23'},
+  {num:65,serial:'2378.02.23'},{num:66,serial:'1855.06.21'},{num:68,serial:'2391.02.23'},
+  {num:70,serial:'2393.02.23'},{num:71,serial:'2368.02.23'},{num:72,serial:'3267.02.23'},
+  {num:73,serial:'2367.02.23'},{num:75,serial:'2371.02.23'},{num:76,serial:'2399.07.23'},
+  {num:83,serial:'2391.02.23'},{num:84,serial:'2458.03.23'},{num:85,serial:'2455.03.23'},
+  {num:86,serial:'2454.03.23'},{num:87,serial:'2457.03.23'},{num:88,serial:'2436.03.23'},
+  {num:89,serial:'2437.03.23'},{num:90,serial:'2439.03.23'},{num:91,serial:'2453.03.23'},
+  {num:92,serial:'2456.03.23'},{num:93,serial:'2435.03.23'},{num:94,serial:'2445.03.23'},
+  {num:96,serial:'2424.03.23'},{num:101,serial:'2452.03.23'},{num:104,serial:'2423.03.23'},
+  {num:105,serial:'2427.03.23'},{num:106,serial:'2430.03.23'},{num:107,serial:'2389.02.23'},
+  {num:108,serial:'2399.02.23'},{num:109,serial:'2392.02.23'},{num:110,serial:'2416.02.23'},
+  {num:120,serial:'2414.02.23'},{num:131,serial:'2383.02.23'},{num:132,serial:'2380.02.23'},
+  {num:133,serial:'2384.02.23'},{num:136,serial:'2372.02.23'},{num:138,serial:'2364.02.23'},
+  {num:139,serial:'2415.02.23'},{num:140,serial:'2058.12.21'},{num:151,serial:'2356.01.23'},
+  {num:154,serial:'2376.02.23'},{num:155,serial:'2377.02.23'},{num:156,serial:'2379.02.23'},
+  {num:158,serial:'2396.02.23'},{num:166,serial:'2395.02.23'},{num:167,serial:'59973'},
+  {num:169,serial:'60835'},{num:176,serial:'60061'},{num:181,serial:'62078'},
+  {num:186,serial:'61842'}
+];
+
+// ── LIMITES ───────────────────────────────────────────────────────────
+const LIMIT_MIN = -80;
+const LIMIT_WARN = -55; // acima disso = atenção
+const LIMIT_ALERT = -50; // acima disso = alerta
+
+function getTempStatus(t) {
+  if (t === null || t === undefined) return 'nodata';
+  if (t > LIMIT_ALERT) return 'alert';
+  if (t > LIMIT_WARN) return 'warn';
+  return 'ok';
+}
+
+// ── STORAGE ───────────────────────────────────────────────────────────
+function getAllReadings() {
+  return JSON.parse(localStorage.getItem('uf_readings') || '[]');
+}
+function saveAllReadings(data) {
+  localStorage.setItem('uf_readings', JSON.stringify(data));
+}
+function addReading(num, serial, temp, obs, datetime) {
+  const all = getAllReadings();
+  all.push({ num, serial, temp, obs, datetime, status: getTempStatus(temp) });
+  saveAllReadings(all);
+}
+function getLatestReading(num) {
+  const all = getAllReadings();
+  const mine = all.filter(r => r.num === num).sort((a,b) => b.datetime.localeCompare(a.datetime));
+  return mine[0] || null;
+}
+function getTodayReadings(num) {
+  const today = todayStr();
+  return getAllReadings().filter(r => r.num === num && r.datetime.startsWith(today));
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function nowLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+function fmtDatetime(dt) {
+  if (!dt) return '--';
+  const [date, time] = dt.split('T');
+  const [y,m,d] = date.split('-');
+  return `${d}/${m}/${y} ${time}`;
+}
+function tempClass(t) {
+  const s = getTempStatus(t);
+  return s === 'ok' ? 't-ok' : s === 'warn' ? 't-warn' : s === 'alert' ? 't-alert' : '';
+}
+
+// ── CLOCK ────────────────────────────────────────────────────────────
+function updateClock() {
+  const d = new Date();
+  document.getElementById('clock').textContent =
+    `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+  const [y,m,dd] = [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')];
+  document.getElementById('today-date').textContent = `${dd}/${m}/${y}`;
+}
+setInterval(updateClock, 1000); updateClock();
+
+// ── TABS ─────────────────────────────────────────────────────────────
+let activeTab = 'grid';
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    t.classList.toggle('active', ['grid','bulk','log'][i] === tab);
+  });
+  document.getElementById('tab-grid').style.display = tab === 'grid' ? '' : 'none';
+  document.getElementById('tab-bulk').style.display = tab === 'bulk' ? 'block' : 'none';
+  document.getElementById('log-section').style.display = tab === 'log' ? 'block' : 'none';
+  if (tab === 'log') renderLog();
+}
+
+// ── STATS ────────────────────────────────────────────────────────────
+function updateStats() {
+  let ok=0, warn=0, alert=0, nodata=0;
+  FREEZERS.forEach(f => {
+    const r = getLatestReading(f.num);
+    const today = r && r.datetime.startsWith(todayStr());
+    if (!today) { nodata++; return; }
+    const s = getTempStatus(r.temp);
+    if (s === 'ok') ok++;
+    else if (s === 'warn') warn++;
+    else if (s === 'alert') alert++;
+  });
+  document.getElementById('stat-total').textContent = FREEZERS.length;
+  document.getElementById('stat-ok').textContent = ok;
+  document.getElementById('stat-warn').textContent = warn;
+  document.getElementById('stat-alert').textContent = alert;
+  document.getElementById('stat-nodata').textContent = nodata;
+
+  // Alert banner
+  const alerts = getAllReadings().filter(r => r.status === 'alert' && r.datetime.startsWith(todayStr()));
+  const banner = document.getElementById('alert-banner');
+  if (alerts.length > 0) {
+    banner.classList.add('visible');
+    const nums = [...new Set(alerts.map(r => `UF #${r.num} (${r.temp}°C)`))];
+    document.getElementById('alert-text').textContent = nums.join(' • ');
+  } else {
+    banner.classList.remove('visible');
+  }
+}
+
+// ── GRID ─────────────────────────────────────────────────────────────
+function renderGrid() {
+  const search = document.getElementById('search').value.toLowerCase();
+  const filterStatus = document.getElementById('filter-status').value;
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  let shown = 0;
+
+  FREEZERS.forEach(f => {
+    const r = getLatestReading(f.num);
+    const todayReg = r && r.datetime.startsWith(todayStr());
+    const status = todayReg ? getTempStatus(r.temp) : 'nodata';
+
+    if (filterStatus && status !== filterStatus) return;
+    if (search && !String(f.num).includes(search) && !f.serial.toLowerCase().includes(search)) return;
+
+    shown++;
+    const tempDisplay = todayReg
+      ? `<div class="card-temp ${status}">${r.temp > 0 ? '+' : ''}${r.temp.toFixed(1)}°C</div>`
+      : `<div class="card-temp nodata">Sem registro</div>`;
+
+    const badgeMap = { ok: ['badge-ok','OK'], warn: ['badge-warn','ATENÇÃO'], alert: ['badge-alert','ALERTA'], nodata: ['badge-nodata','PENDENTE'] };
+    const [badgeClass, badgeText] = badgeMap[status];
+
+    const timeStr = todayReg ? `<div class="card-time">${fmtDatetime(r.datetime)}</div>` : '';
+
+    grid.innerHTML += `
+      <div class="freezer-card status-${status}" onclick="openModal(${f.num}, '${f.serial}')">
+        <span class="card-badge ${badgeClass}">${badgeText}</span>
+        <div class="card-num">#${f.num}</div>
+        <div class="card-serial">${f.serial}</div>
+        ${tempDisplay}
+        ${timeStr}
+      </div>`;
+  });
+
+  if (shown === 0) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div>🔍</div>Nenhum equipamento encontrado.</div>`;
+  }
+  updateStats();
+}
+
+// ── MODAL ─────────────────────────────────────────────────────────────
+let modalNum = null, modalSerial = null;
+function openModal(num, serial) {
+  modalNum = num; modalSerial = serial;
+  document.getElementById('modal-sub').textContent = `UF #${num}  |  Série: ${serial}`;
+  document.getElementById('m-datetime').value = nowLocal();
+  document.getElementById('m-temp').value = '';
+  document.getElementById('m-obs').value = '';
+  document.getElementById('temp-preview').textContent = '';
+  renderModalHistory(num);
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+}
+document.getElementById('modal').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+
+function updateTempPreview() {
+  const t = parseFloat(document.getElementById('m-temp').value);
+  const el = document.getElementById('temp-preview');
+  if (isNaN(t)) { el.textContent = ''; return; }
+  const s = getTempStatus(t);
+  const msgs = { ok: '✅ Temperatura normal', warn: '⚠️ Atenção: fora da faixa ideal', alert: '🚨 ALERTA: temperatura crítica!' };
+  const colors = { ok: 'var(--ok)', warn: 'var(--warn)', alert: 'var(--danger)' };
+  el.style.color = colors[s];
+  el.textContent = msgs[s];
+}
+
+function saveReading() {
+  const t = parseFloat(document.getElementById('m-temp').value);
+  const dt = document.getElementById('m-datetime').value;
+  const obs = document.getElementById('m-obs').value.trim();
+  if (isNaN(t)) { alert('Informe a temperatura.'); return; }
+  if (!dt) { alert('Informe a data/hora.'); return; }
+  addReading(modalNum, modalSerial, t, obs, dt);
+  closeModal();
+  renderGrid();
+
+  if (getTempStatus(t) === 'alert') {
+    setTimeout(() => alert(`⚠️ ALERTA!\n\nUF #${modalNum} registrado com temperatura ${t}°C\nAção imediata necessária!`), 100);
+  }
+}
+
+function renderModalHistory(num) {
+  const readings = getAllReadings().filter(r => r.num === num)
+    .sort((a,b) => b.datetime.localeCompare(a.datetime)).slice(0, 10);
+  const tbody = document.getElementById('modal-history');
+  if (readings.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="3" style="color:var(--muted);text-align:center;padding:12px">Nenhum registro</td></tr>';
+    return;
+  }
+  tbody.innerHTML = readings.map(r => `
+    <tr>
+      <td>${fmtDatetime(r.datetime)}</td>
+      <td class="${tempClass(r.temp)}">${r.temp > 0 ? '+' : ''}${r.temp.toFixed(1)}°C</td>
+      <td style="font-family:var(--sans);font-size:.75rem;color:var(--muted)">${r.obs || '—'}</td>
+    </tr>`).join('');
+}
+
+// ── REGISTRO EM LOTE ─────────────────────────────────────────────────
+function buildBulkTable() {
+  document.getElementById('bulk-date').value = todayStr();
+  const tbody = document.getElementById('bulk-tbody');
+  tbody.innerHTML = FREEZERS.map(f => `
+    <tr>
+      <td>#${f.num}</td>
+      <td>${f.serial}</td>
+      <td>
+        <input type="number" step="0.1" placeholder="-70.0"
+          id="bt-${f.num}" oninput="colorBulkInput(this)">
+      </td>
+      <td><input type="text" class="bulk-obs" placeholder="Obs..." id="bo-${f.num}" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:4px;font-size:.78rem;width:100%;"></td>
+    </tr>`).join('');
+}
+
+function colorBulkInput(el) {
+  const t = parseFloat(el.value);
+  el.className = '';
+  if (!isNaN(t)) {
+    const s = getTempStatus(t);
+    el.classList.add(s === 'ok' ? 't-ok' : s === 'warn' ? 't-warn' : 't-alert');
+  }
+}
+
+function saveBulk() {
+  const date = document.getElementById('bulk-date').value;
+  if (!date) { alert('Selecione a data.'); return; }
+  const dt = `${date}T08:00`;
+  let saved = 0, alerts = [];
+  FREEZERS.forEach(f => {
+    const inp = document.getElementById(`bt-${f.num}`);
+    const obs = document.getElementById(`bo-${f.num}`).value.trim();
+    const t = parseFloat(inp.value);
+    if (!isNaN(t)) {
+      addReading(f.num, f.serial, t, obs, dt);
+      saved++;
+      if (getTempStatus(t) === 'alert') alerts.push(`UF #${f.num} (${t}°C)`);
+    }
+  });
+  alert(`✅ ${saved} registros salvos com sucesso!${alerts.length ? '\n\n⚠️ ALERTAS:\n' + alerts.join('\n') : ''}`);
+  renderGrid();
+}
+
+function clearBulkInputs() {
+  FREEZERS.forEach(f => {
+    const inp = document.getElementById(`bt-${f.num}`);
+    if (inp) { inp.value = ''; inp.className = ''; }
+    const obs = document.getElementById(`bo-${f.num}`);
+    if (obs) obs.value = '';
+  });
+}
+
+// ── LOG GERAL ─────────────────────────────────────────────────────────
+function renderLog() {
+  const from = document.getElementById('log-date-from').value;
+  const to = document.getElementById('log-date-to').value;
+  const search = document.getElementById('log-search').value.toLowerCase();
+  const statusF = document.getElementById('log-status-filter').value;
+
+  let data = getAllReadings().sort((a,b) => b.datetime.localeCompare(a.datetime));
+  if (from) data = data.filter(r => r.datetime >= from);
+  if (to) data = data.filter(r => r.datetime <= to + 'T23:59');
+  if (search) data = data.filter(r => String(r.num).includes(search) || r.serial.toLowerCase().includes(search));
+  if (statusF) data = data.filter(r => r.status === statusF);
+
+  const tbody = document.getElementById('log-tbody');
+  if (data.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div>📭</div>Nenhum registro encontrado.</div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = data.map(r => {
+    const alertTag = r.status === 'alert' ? '<span class="tag-alert">ALERTA</span>' : r.status === 'warn' ? '<span style="color:var(--warn);font-size:.7rem">ATENÇÃO</span>' : '';
+    return `<tr>
+      <td>${fmtDatetime(r.datetime)}</td>
+      <td style="color:var(--accent);font-weight:bold">#${r.num}</td>
+      <td style="color:var(--muted)">${r.serial}</td>
+      <td class="${tempClass(r.temp)}">${r.temp > 0 ? '+' : ''}${r.temp.toFixed(1)}°C</td>
+      <td>${alertTag || '<span style="color:var(--ok);font-size:.7rem">OK</span>'}</td>
+      <td style="color:var(--muted);font-family:var(--sans)">${r.obs || '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ── EXPORT CSV ────────────────────────────────────────────────────────
+function exportCSV() {
+  const today = todayStr();
+  const rows = [['Numero','Serie','Temperatura','Status','Observacao','DataHora']];
+  FREEZERS.forEach(f => {
+    const r = getLatestReading(f.num);
+    const todayReg = r && r.datetime.startsWith(today);
+    rows.push([f.num, f.serial,
+      todayReg ? r.temp.toFixed(1) : '',
+      todayReg ? r.status : 'sem_registro',
+      todayReg ? (r.obs || '') : '',
+      todayReg ? fmtDatetime(r.datetime) : ''
+    ]);
+  });
+  downloadCSV(rows, `ultrafreezers_${today}.csv`);
+}
+
+function exportLogCSV() {
+  const data = getAllReadings().sort((a,b) => b.datetime.localeCompare(a.datetime));
+  const rows = [['DataHora','Numero','Serie','Temperatura','Status','Observacao']];
+  data.forEach(r => rows.push([fmtDatetime(r.datetime), r.num, r.serial, r.temp.toFixed(1), r.status, r.obs || '']));
+  downloadCSV(rows, `historico_ultrafreezers.csv`);
+}
+
+function downloadCSV(rows, filename) {
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────
+buildBulkTable();
+renderGrid();
+switchTab('grid');
+</script>
+</body>
+</html>
